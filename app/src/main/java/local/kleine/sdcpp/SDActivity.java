@@ -81,7 +81,7 @@ public class SDActivity extends AppCompatActivity {
             SPINSEL_EXTENSION = 3,
             SPINSEL_QUANTIZER = 4;
     // spinner selection cache, indexes should correspond SPINSEL_*
-    private final String[] spinSel =  new String[]{
+    private final String[] spinSel = new String[]{
             "",
             null,
             null,
@@ -90,8 +90,7 @@ public class SDActivity extends AppCompatActivity {
     };
 
     private String taesdModel, taesdXLModel;
-    private String helperPath = "";
-    private String sdProgramPath, libPath, sdFileName; // Note: "sd" or "sd_cli" executable needs renaming because it is now located inside jniLibs
+    private String sdProgramPath, helperPath, libPath, sdFileName; // Note: "sd" or "sd_cli" executable needs renaming because it is now located inside jniLibs
     private final static String libVendorPath = "/vendor/lib64";  // no support possible for 32 bit with openCL
     private final static String ChklibopenCL = "libchkopenCL.so";
     private final static String SDlibopenCL = "libsdopenCL.so";
@@ -460,7 +459,6 @@ public class SDActivity extends AppCompatActivity {
                     /* 9 10 */          "--lora-model-dir", helperPath,
                     /* 11 12 */         "--embd-dir", embeddchecker.isChecked() ? helperPath : "",
                     /* 13 14 */         "--sampling-method", spinSel[SPINSEL_SAMPLER],
-
                     /* 15 16 */         "--taesd", taesdoption,
                     /* 17 18 */         "--cfg-scale", checkFloat(cfgscaleEditor.getText().toString(), "7.0"),
                     /* 19 20 */         "--seed", checkInt(seedEditor.getText().toString(), "-1"),
@@ -539,15 +537,15 @@ public class SDActivity extends AppCompatActivity {
                     .split(anySpace + "+(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)");
             int batchsize = 1;
             for (int i = 0; i < args.length - 1; i++) {
-/* disabling any manual options filtering
+/* Disabling any manual options filtering
 ** because the program should provide safe defaults
 ** and the user is solely responsible for whatever he inputs
 ** and should himself correct errors introduced by him
-**/
+*/
 /*
                 if ("-o".equals(args[i]) || "--output".equals(args[i])) {
                     i++; // get next arg and remove dangerous chars
-                    args[i] = args[i].replaceAll("[^a-zA-Z0-9._-]", "") + selectedExt;
+                    args[i] = args[i].replaceAll("[^a-zA-Z0-9._-]", "") + spinSel[SPINSEL_EXTENSION];
                     localOutputImagePath = sdWorkPath + "/" + args[i];
                 } else {
 //*/
@@ -700,10 +698,9 @@ public class SDActivity extends AppCompatActivity {
 
     public void subFinished(int exitcode, final String msg) {
         runOnUiThread(() -> {
-            /* When subFinished() is called from sdIOThread constructor,
-            ** sd_thread field should still be null.
-            ** Creating a local copy to avoid race condition
-            */
+            // When subFinished() is called from sdIOThread constructor,
+            // sd_thread field should still be null.
+            // Creating a local copy to avoid race condition
             final sdIOThread thread = sd_thread;
             File file = (thread == null) ? null : new File(thread.outputImagePath);
             if (exitcode == 0 && file != null && file.exists()) {
@@ -867,7 +864,7 @@ public class SDActivity extends AppCompatActivity {
 // or IndexOutOfBoundsException exceptions occur.
 // They should not happen because stdout read cycle
 // waits for readline() and logList has enough time to copy values
-// before outputArrayList chhanges
+// before outputArrayList changes
 //            synchronized (sd_thread.outputArrayList) {
             int countA = logList.size();
             int countL = sd_thread.outputArrayList.size();
@@ -1246,6 +1243,12 @@ public class SDActivity extends AppCompatActivity {
             Toast.makeText(myActivity, "No key for " + getResources().getResourceEntryName(editText.getId()), Toast.LENGTH_LONG).show();
             return;
         }
+        String to = editText.getText().toString();
+        String tn = vm.getPrefString(key, to);
+        if (!tn.equals(to)) {
+            editText.setText(tn);
+        }
+        editText.setOnFocusChangeListener(editFocusListener);
         if (editRunnable != null) {
             try {
                 editText.setOnTouchListener(new EditTouchListener(
@@ -1257,12 +1260,6 @@ public class SDActivity extends AppCompatActivity {
                 Toast.makeText(myActivity, "setupEditText(): cannot find constructor of EditRunnable descendant", Toast.LENGTH_LONG).show();
             }
         }
-        String to = editText.getText().toString();
-        String tn = vm.getPrefString(key, to);
-        if (!tn.equals(to)) {
-            editText.setText(tn);
-        }
-        editText.setOnFocusChangeListener(editFocusListener);
     }
 
     final private View.OnFocusChangeListener editFocusListener = (v, hasFocus) -> {
@@ -1284,6 +1281,7 @@ public class SDActivity extends AppCompatActivity {
 
     private final static class EditTouchListener implements View.OnTouchListener {
         final GestureDetector clickDetector;
+
         EditTouchListener(@NonNull Context ctx, @NonNull EditText v, @NonNull Runnable runnable) {
             clickDetector = new GestureDetector(ctx, new GestureDetector.SimpleOnGestureListener() {
                 @Override
@@ -1299,6 +1297,7 @@ public class SDActivity extends AppCompatActivity {
                 }
             });
         }
+
         @SuppressLint("ClickableViewAccessibility")
         @Override
         public boolean onTouch(View v, MotionEvent event) {
@@ -1311,10 +1310,12 @@ public class SDActivity extends AppCompatActivity {
         final SDActivity myActivity;
         @NonNull
         final EditText v;
+
         EditRunnable(@NonNull SDActivity a, @NonNull EditText v) {
             myActivity = a;
             this.v = v;
         }
+
         @Override
         public abstract void run();
     }
@@ -1323,6 +1324,7 @@ public class SDActivity extends AppCompatActivity {
         EditResetter(@NonNull SDActivity a, @NonNull EditText v) {
             super(a, v);
         }
+
         @Override
         public void run() {
             myActivity.updEditAndPref(v, "");
@@ -1333,6 +1335,7 @@ public class SDActivity extends AppCompatActivity {
         EditFileSelector(@NonNull SDActivity a, @NonNull EditText v) {
             super(a, v);
         }
+
         @Override
         public void run() {
             FileSelector.actionForFileSelector actionToBeExecuted = new action(myActivity, v, myActivity.sdWorkPath.length() + 1);
