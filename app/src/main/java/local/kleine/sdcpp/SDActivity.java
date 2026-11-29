@@ -1116,8 +1116,7 @@ public class SDActivity extends AppCompatActivity {
         String to = item == null ? "" : item.toString();
         String tn = vm.getPrefString(key, to);
         if (!tn.equals(to)) {
-            spinner.post(() ->  // calling strictly in same queue before postFrameCallback
-                    selectSpinnerString(spinner, tn));
+            selectSpinnerString(spinner, tn);
         }
         // Setting a listener after selection was completed to not modify other settings.
         // The spinner listener will be called after repaint, therefore delaying for 1 screen frame
@@ -1198,8 +1197,7 @@ public class SDActivity extends AppCompatActivity {
         boolean current = checkBox.isChecked();
         boolean needed = vm.prefKeyExist(key) ? vm.getPrefBoolean(key, current) : initValue;
         if (current != needed) {
-            checkBox.post(() ->  // calling strictly in same queue before postFrameCallback
-                    checkBox.setChecked(needed));
+            checkBox.setChecked(needed);
         }
         // Setting a listener after a switching to not modify other settings.
         // Delaying for 1 screen frame to make sure that the switching was completed
