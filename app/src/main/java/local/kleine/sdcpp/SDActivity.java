@@ -13,6 +13,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -50,7 +51,6 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.lifecycle.ViewModelProvider;
@@ -308,30 +308,30 @@ public class SDActivity extends AppCompatActivity {
 
         // edittexts
         promptEditor = findViewById(R.id.stringprompt);
-        setupEditText(promptEditor, EditResetter.class);
+        setupEditText(promptEditor);
         promptEditor.addTextChangedListener(createTextWatcher());
         negativeEditor = findViewById(R.id.stringnegprompt);
-        setupEditText(negativeEditor, EditResetter.class);
+        setupEditText(negativeEditor);
         optionsEditor = findViewById(R.id.stringopt);
-        setupEditText(optionsEditor, EditResetter.class);
+        setupEditText(optionsEditor);
         t5xxlEditor = findViewById(R.id.stringt5xxl);
-        setupEditText(t5xxlEditor, EditFileSelector.class);
+        setupEditText(t5xxlEditor);
         llmEditor = findViewById(R.id.stringllm);
-        setupEditText(llmEditor, EditFileSelector.class);
+        setupEditText(llmEditor);
         clip_lEditor = findViewById(R.id.stringclip_l);
-        setupEditText(clip_lEditor, EditFileSelector.class);
+        setupEditText(clip_lEditor);
         vaeEditor = findViewById(R.id.stringvae);
-        setupEditText(vaeEditor, EditFileSelector.class);
+        setupEditText(vaeEditor);
         stepsEditor = findViewById(R.id.stringsteps);
-        setupEditText(stepsEditor, null);
+        setupEditText(stepsEditor);
         seedEditor = findViewById(R.id.stringseed);
-        setupEditText(seedEditor, null);
+        setupEditText(seedEditor);
         widthEditor = findViewById(R.id.stringwidth);
-        setupEditText(widthEditor, null);
+        setupEditText(widthEditor);
         heightEditor = findViewById(R.id.stringheight);
-        setupEditText(heightEditor, null);
+        setupEditText(heightEditor);
         cfgscaleEditor = findViewById(R.id.stringcfgscale);
-        setupEditText(cfgscaleEditor, null);
+        setupEditText(cfgscaleEditor);
 
         // fills taesdModel, taesdXLModel, helperPath
         if (vm.cachedModelList == null) {
@@ -668,9 +668,9 @@ public class SDActivity extends AppCompatActivity {
             File imgFile = getSdcppImageFile(imgPath, batchsize, myActivity, getResources().getStringArray(R.array.image_extension_entries));
             if (imgFile.exists()) {
                 myBitmap = BitmapFactory.decodeFile(imgFile.getAbsolutePath());
-            vm.setBitmap(myBitmap);
-        }
-        if (myBitmap == null) {
+                vm.setBitmap(myBitmap);
+            }
+            if (myBitmap == null) {
                 Toast.makeText(myActivity, "Cannot decode image: " + imgFile.getName(), Toast.LENGTH_SHORT).show();
                 return false;
             }
@@ -783,7 +783,7 @@ public class SDActivity extends AppCompatActivity {
                     if (displayResultImageFile(thread.outputImagePath, thread.batchsize)) {
                         imageOutputView.setVisibility(View.VISIBLE);
                         Toast.makeText(myActivity, msg, Toast.LENGTH_LONG).show();  // success, display time
-            }
+                    }
                     return;
                 }
             }
@@ -1300,7 +1300,7 @@ public class SDActivity extends AppCompatActivity {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private void setupEditText(EditText editText, @Nullable Class<? extends EditRunnable> editRunnable) {
+    private void setupEditText(EditText editText) {
         String key = prefsMap.get(editText.getId());
         if (key == null) {
             // id-key pair must be defined in prefsMap
@@ -1313,16 +1313,13 @@ public class SDActivity extends AppCompatActivity {
             editText.setText(tn);
         }
         editText.setOnFocusChangeListener(editFocusListener);
-        if (editRunnable != null) {
-            try {
-                editText.setOnTouchListener(new EditTouchListener(
-                        SDActivity.this,
-                        editText,
-                        editRunnable.getDeclaredConstructor(SDActivity.class, EditText.class).newInstance(SDActivity.this, editText)
-                ));
-            } catch (Exception ignored) {
-                Toast.makeText(myActivity, "setupEditText(): cannot find constructor of EditRunnable descendant", Toast.LENGTH_LONG).show();
-            }
+        // EditText absolute and relative drawable arrays are the different sets, are not synchronized in onCreate() yet
+        // and, depending on LTR/RTL layout direction, one of them can return array of nulls.
+        // It's possible to make 1 frame delay to wait for layout as for spinners, but it's faster to check both arrays
+        Drawable[] ed = editText.getCompoundDrawables();
+        Drawable[] edr = editText.getCompoundDrawablesRelative();
+        if (ed[2] != null || edr[2] != null || ed[0] != null || edr[0] != null) {  // using onTouchListener only when EditText has right / left buttons
+            editText.setOnTouchListener(new EditTouchListener((SDActivity) myActivity, editText));
         }
     }
 
@@ -1362,16 +1359,29 @@ public class SDActivity extends AppCompatActivity {
     private final static class EditTouchListener implements View.OnTouchListener {
         final GestureDetector clickDetector;
 
-        EditTouchListener(@NonNull Context ctx, @NonNull EditText v, @NonNull Runnable runnable) {
-            clickDetector = new GestureDetector(ctx, new GestureDetector.SimpleOnGestureListener() {
+        EditTouchListener(@NonNull SDActivity myActivity, @NonNull EditText v) {
+            clickDetector = new GestureDetector(myActivity, new GestureDetector.SimpleOnGestureListener() {
                 @Override
                 public boolean onSingleTapConfirmed(@NonNull MotionEvent event) {
-                    if (v.getLayoutDirection() == View.LAYOUT_DIRECTION_LTR
-                            ? event.getX() >= v.getWidth() - v.getCompoundPaddingEnd() + v.getCompoundDrawablePadding()
-                            : event.getX() <= v.getCompoundPaddingEnd() - v.getCompoundDrawablePadding()) {
-                        runnable.run();
-                        v.performClick();
-                        return true;
+                    Drawable[] ed = v.getCompoundDrawables();
+                    if (ed[2] != null) {
+                        // right side button
+                        if (event.getX() >= (v.getWidth() - v.getCompoundPaddingEnd() + v.getCompoundDrawablePadding())) {
+                            myActivity.updEditAndPref(v, "");
+                            v.performClick();
+                            return true;
+                        } else {
+                            if (ed[0] != null) {
+                                // left side button
+                                if (event.getX() <= (v.getCompoundPaddingStart() - v.getCompoundDrawablePadding())) {
+                                    FileSelector.actionForFileSelector actionToBeExecuted = new action(myActivity, v, myActivity.sdWorkPath.length() + 1);
+                                    FileSelector fsel = new FileSelector(myActivity, -1, ".safetensors|.gguf", "");
+                                    fsel.recursiveFolderBrowser(new File(myActivity.sdWorkPath), actionToBeExecuted);
+                                    v.performClick();
+                                    return true;
+                                }
+                            }
+                        }
                     }
                     return false;
                 }
@@ -1382,45 +1392,6 @@ public class SDActivity extends AppCompatActivity {
         @Override
         public boolean onTouch(View v, MotionEvent event) {
             return clickDetector.onTouchEvent(event);
-        }
-    }
-
-    private static abstract class EditRunnable implements Runnable {
-        @NonNull
-        final SDActivity myActivity;
-        @NonNull
-        final EditText v;
-
-        EditRunnable(@NonNull SDActivity a, @NonNull EditText v) {
-            myActivity = a;
-            this.v = v;
-        }
-
-        @Override
-        public abstract void run();
-    }
-
-    private static final class EditResetter extends EditRunnable {
-        EditResetter(@NonNull SDActivity a, @NonNull EditText v) {
-            super(a, v);
-        }
-
-        @Override
-        public void run() {
-            myActivity.updEditAndPref(v, "");
-        }
-    }
-
-    private static final class EditFileSelector extends EditRunnable {
-        EditFileSelector(@NonNull SDActivity a, @NonNull EditText v) {
-            super(a, v);
-        }
-
-        @Override
-        public void run() {
-            FileSelector.actionForFileSelector actionToBeExecuted = new action(myActivity, v, myActivity.sdWorkPath.length() + 1);
-            FileSelector fsel = new FileSelector(myActivity, -1, ".safetensors|.gguf", "");
-            fsel.recursiveFolderBrowser(new File(myActivity.sdWorkPath), actionToBeExecuted);
         }
     }
 
