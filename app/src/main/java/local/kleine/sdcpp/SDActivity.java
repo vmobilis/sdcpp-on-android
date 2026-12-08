@@ -65,6 +65,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 public class SDActivity extends AppCompatActivity {
     public static final int EXIT_CODE_DO_RESTART = 1001;
@@ -75,8 +76,8 @@ public class SDActivity extends AppCompatActivity {
 
     // order should correspond spinSel[]
     private final static int
-            SPINSEL_MODEL     = 0,
-            SPINSEL_SAMPLER   = 1,
+            SPINSEL_MODEL = 0,
+            SPINSEL_SAMPLER = 1,
             SPINSEL_SCHEDULER = 2,
             SPINSEL_EXTENSION = 3,
             SPINSEL_QUANTIZER = 4;
@@ -89,8 +90,7 @@ public class SDActivity extends AppCompatActivity {
             DEFAULT_QUANTIZER
     };
 
-    private String taesdModel, taesdXLModel;
-    private String sdProgramPath, helperPath, libPath, sdFileName; // Note: "sd" or "sd_cli" executable needs renaming because it is now located inside jniLibs
+    private String sdProgramPath, libPath, sdFileName; // Note: "sd" or "sd_cli" executable needs renaming because it is now located inside jniLibs
     private final static String libVendorPath = "/vendor/lib64";  // no support possible for 32 bit with openCL
     private final static String ChklibopenCL = "libchkopenCL.so";
     private final static String SDlibopenCL = "libsdopenCL.so";
@@ -125,9 +125,6 @@ public class SDActivity extends AppCompatActivity {
     // see @array/scheduler_entries
     private static final String SCHEDULER_DISCRETE = "discrete";
     private static final String SCHEDULER_SGM_UNIFORM = "sgm_uniform";
-
-    private List<String> fileList;
-
 
     public SDActivity() {
         super();
@@ -301,12 +298,10 @@ public class SDActivity extends AppCompatActivity {
             if (sd_thread.process != null)
                 lockScreenOn();  // still running, prevent sleeping
             sd_thread.updateActivity((SDActivity) myActivity);
-            File file = new File(sd_thread.outputImagePath);
-            closeButton.setOnClickListener(cancelGenerationListener);
-            if (file.exists()) {
+            if (displayResultImageFile(sd_thread.outputImagePath, sd_thread.batchsize)) {
                 imageOutputView.setVisibility(View.VISIBLE);
-                displayResultImageFile(file);
             }
+            closeButton.setOnClickListener(cancelGenerationListener);
             return;
         }
         nativeLibDir = new File(getApplicationInfo().nativeLibraryDir);
@@ -339,12 +334,15 @@ public class SDActivity extends AppCompatActivity {
         setupEditText(cfgscaleEditor, null);
 
         // fills taesdModel, taesdXLModel, helperPath
-        fileList = listExternalFiles(sdWorkPath);
+        if (vm.cachedModelList == null) {
+            vm.cachedModelList = new SDViewModel.ModelList();
+            vm.cachedModelList.fileList = listExternalFiles(sdWorkPath);
+        }
 
         // spinners
-        Collections.sort(fileList);
+        Collections.sort(vm.cachedModelList.fileList);
         model_spinner = findViewById(R.id.model_spinner);
-        ArrayAdapter<String> model_adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, fileList);
+        ArrayAdapter<String> model_adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, vm.cachedModelList.fileList);
         model_adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         model_spinner.setAdapter(model_adapter);
         setupSpinner(model_spinner, SPINSEL_MODEL);
@@ -419,15 +417,19 @@ public class SDActivity extends AppCompatActivity {
         setupCheckBox(writeLogChecker, true, onCheckedChangeListener);  // save log by default
 
         // textviews
-        TextView loraPathView = findViewById(R.id.lorapath);
-        loraPathView.setText(helperPath);  // filled by listFilesRecursively()
-        if (!taesdModel.isEmpty()) {  // filled by listFilesRecursively()
-            TextView taesdview = findViewById(R.id.taesdmodel);
-            taesdview.setText(taesdModel.substring(taesdModel.lastIndexOf('/') + 1) + "  (in lora path)");
-        }
-        if (!taesdXLModel.isEmpty()) {  // filled by listFilesRecursively()
-            TextView taesdXLview = findViewById(R.id.taesdXLmodel);
-            taesdXLview.setText(taesdXLModel.substring(taesdXLModel.lastIndexOf('/') + 1) + "  (in lora path)");
+        {
+            TextView loraPathView = findViewById(R.id.lorapath);
+            loraPathView.setText(vm.cachedModelList.helperPath);  // filled by listFilesRecursively()
+            String s = vm.cachedModelList.taesdModel;  // filled by listFilesRecursively()
+            if (!s.isEmpty()) {
+                TextView taesdview = findViewById(R.id.taesdmodel);
+                taesdview.setText(s.substring(s.lastIndexOf('/') + 1) + "  (in lora path)");
+            }
+            s = vm.cachedModelList.taesdXLModel;  // filled by listFilesRecursively()
+            if (!s.isEmpty()) {
+                TextView taesdXLview = findViewById(R.id.taesdXLmodel);
+                taesdXLview.setText(s.substring(s.lastIndexOf('/') + 1) + "  (in lora path)");
+            }
         }
 
         // buttons
@@ -445,10 +447,10 @@ public class SDActivity extends AppCompatActivity {
             String localOutputImagePath = sdWorkPath + "/output" + (System.currentTimeMillis() / 1000L) + spinSel[SPINSEL_EXTENSION];
             String taesdoption = "";
             if (taesdchecker.isChecked()) {
-                taesdoption = taesdModel;
+                taesdoption = vm.cachedModelList.taesdModel;
             }
             if (taesdXLchecker.isChecked()) {
-                taesdoption = taesdXLModel;
+                taesdoption = vm.cachedModelList.taesdXLModel;
             }
             /* 0 */
             ArrayList<String> arguments = new ArrayList<>(Arrays.asList("",
@@ -456,8 +458,8 @@ public class SDActivity extends AppCompatActivity {
                     /* 3 4 */           "-p", prompt,
                     /* 5 6 */           "-n", negative,
                     /* 7 8 */           "-o", localOutputImagePath,
-                    /* 9 10 */          "--lora-model-dir", helperPath,
-                    /* 11 12 */         "--embd-dir", embeddchecker.isChecked() ? helperPath : "",
+                    /* 9 10 */          "--lora-model-dir", vm.cachedModelList.helperPath,
+                    /* 11 12 */         "--embd-dir", embeddchecker.isChecked() ? vm.cachedModelList.helperPath : "",
                     /* 13 14 */         "--sampling-method", spinSel[SPINSEL_SAMPLER],
                     /* 15 16 */         "--taesd", taesdoption,
                     /* 17 18 */         "--cfg-scale", checkFloat(cfgscaleEditor.getText().toString(), "7.0"),
@@ -535,35 +537,18 @@ public class SDActivity extends AppCompatActivity {
                     .replaceAll("(^" + anySpace + "+)|(" + anySpace + "+$)", "")
                     // arg1 "arg2"  "arg3 with spaces"   ""
                     .split(anySpace + "+(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)");
+            localOutputImagePath = fixManualOptions(args, sdWorkPath, spinSel, localOutputImagePath);
             int batchsize = 1;
             for (int i = 0; i < args.length - 1; i++) {
-/* Disabling any manual options filtering
-** because the program should provide safe defaults
-** and the user is solely responsible for whatever he inputs
-** and should himself correct errors introduced by him
-*/
-/*
-                if ("-o".equals(args[i]) || "--output".equals(args[i])) {
-                    i++; // get next arg and remove dangerous chars
-                    args[i] = args[i].replaceAll("[^a-zA-Z0-9._-]", "") + spinSel[SPINSEL_EXTENSION];
-                    localOutputImagePath = sdWorkPath + "/" + args[i];
-                } else {
-//*/
-                    if ("-b".equals(args[i]) || "--batch-count".equals(args[i])) {
-                        try {
-                            i++; // get next arg (batch count)
-                            batchsize = max(Integer.parseInt(args[i]), 1);
-                        } catch (NumberFormatException ex) {
-                            batchsize = 1;
-                        }
-                        args[i] = batchsize + "";
+                if ("-b".equals(args[i]) || "--batch-count".equals(args[i])) {
+                    try {
+                        i++; // get next arg (batch count)
+                        batchsize = max(Integer.parseInt(args[i]), 1);
+                    } catch (NumberFormatException ex) {
+                        batchsize = 1;
                     }
-//                }
-            }
-            if (batchsize > 1) {
-                // use the first picture for display e,g, outputX_0.png
-                // (file names like outputX_%03d is not yet supported)
-                localOutputImagePath = localOutputImagePath.replaceFirst("^(.*)(\\.[^.]+)$", "$1_0$2");
+                    args[i] = Integer.toString(batchsize);
+                }
             }
             if (!args[0].isEmpty()) arguments.addAll(Arrays.asList(args));
             if (writeCmdlineChecker.isChecked()) {
@@ -591,6 +576,7 @@ public class SDActivity extends AppCompatActivity {
                     cmdline = cmdline.replaceAll("\\s+(?=-(?!\\d))", " \\\\\n\t");
                     // adding some pseudo args as extra info for later file usage in parseShellScript()
                     cmdline = cmdline.concat(" \n exit # --script ends here--");
+                    cmdline = cmdline.concat("\n\t--ext \"" + ext_spinner.getSelectedItem() + "\"");
                     cmdline = cmdline.concat(taesdchecker.isChecked() ? "\n\t--use-taesd" : "\n\t--no-taesd");
                     cmdline = cmdline.concat(taesdXLchecker.isChecked() ? "\n\t--use-taesdXL" : "\n\t--no-taesdXL");
                     cmdline = cmdline.concat(convdirectchecker.isChecked() ? "" : "\n\t--no-conv-direct");
@@ -609,11 +595,13 @@ public class SDActivity extends AppCompatActivity {
                 } catch (Exception ignored) {
                 }
             }
-            sd_thread = new sdIOThread((SDActivity) myActivity, arguments, sdWorkPath, libPath, tempFolderPath, localOutputImagePath);
+            sd_thread = new sdIOThread((SDActivity) myActivity, arguments, sdWorkPath, libPath, tempFolderPath, localOutputImagePath, batchsize);
             sd_thread.start();
 
             ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(wrapperView.getWindowToken(), 0);
             closeButton.setOnClickListener(cancelGenerationListener);
+
+            vm.clearModelList();
         });
 
         TextView spm = findViewById(R.id.stringpromptmsg);
@@ -628,9 +616,10 @@ public class SDActivity extends AppCompatActivity {
 
 //      /* uncomment this line for testing
         // overriding user choices when it's impossible to use old settings
-        if (fileList.isEmpty()) {
+        if (vm.cachedModelList.fileList.isEmpty()) {
             submitButton.setEnabled(false);
-            fileList.add("At first copy SD model file to this device.");
+            vm.cachedModelList.fileList.add("At first copy SD model file to this device.");
+            model_adapter.notifyDataSetChanged();
         }
         boolean canUseOpenCL = false;
         if (checkOpenCLdriver()) {
@@ -644,17 +633,17 @@ public class SDActivity extends AppCompatActivity {
                 }
             }
         }
-        if (taesdModel.isEmpty()) {
+        if (vm.cachedModelList.taesdModel.isEmpty()) {
             // override user choice if Taesd is not available anymore
             taesdchecker.setChecked(false);  // off state does not affect anything
             taesdchecker.setEnabled(false);
         }
-        if (taesdXLModel.isEmpty()) {
+        if (vm.cachedModelList.taesdXLModel.isEmpty()) {
             // override user choice if TaesdXL is not available anymore
             taesdXLchecker.setChecked(false);  // off state does not affect anything
             taesdXLchecker.setEnabled(false);
         }
-        if (helperPath.isEmpty()) {
+        if (vm.cachedModelList.helperPath.isEmpty()) {
             embeddchecker.setChecked(false);  // off state does not affect anything
             embeddchecker.setEnabled(false);
         }
@@ -673,15 +662,18 @@ public class SDActivity extends AppCompatActivity {
         return Bitmap.createBitmap(source, 0, 0, source.getWidth(), source.getHeight(), matrix, true);
     }
 
-    private void displayResultImageFile(@NonNull File imgFile) {
+    private boolean displayResultImageFile(@NonNull String imgPath, int batchsize) {
         Bitmap myBitmap = vm.getBitmap();
         if (myBitmap == null) {
-            myBitmap = BitmapFactory.decodeFile(imgFile.getAbsolutePath());
+            File imgFile = getSdcppImageFile(imgPath, batchsize, myActivity, getResources().getStringArray(R.array.image_extension_entries));
+            if (imgFile.exists()) {
+                myBitmap = BitmapFactory.decodeFile(imgFile.getAbsolutePath());
             vm.setBitmap(myBitmap);
         }
         if (myBitmap == null) {
-            Toast.makeText(myActivity, "Cannot decode image: " + sd_thread.outputImagePath.substring(sdWorkPath.length() + 1), Toast.LENGTH_SHORT).show();
-            return;
+                Toast.makeText(myActivity, "Cannot decode image: " + imgFile.getName(), Toast.LENGTH_SHORT).show();
+                return false;
+            }
         }
         int bh = myBitmap.getHeight();
         int bw = myBitmap.getWidth();
@@ -694,17 +686,86 @@ public class SDActivity extends AppCompatActivity {
             myBitmap = rotateBitmap(myBitmap, verticalImage ? 270 : 90);
         }
         imageOutputView.setImageBitmap(myBitmap);
+        return true;
+    }
+
+    @NonNull
+    private static File getSdcppImageFile(final @NonNull String pathname, final int batchsize, final @NonNull Context ctx, final @NonNull String[] extList) {
+        // tries to find the real image produced by sd.cpp:
+
+        // old versions (Windows style):
+        // dir/            .png         .png           _2.png
+        // dir/name        name.png     name.png       name_2.png
+        // dir/name.       name..png    name..png      name._2.png
+        // dir/name.png    name.png     name.png       name_2.png
+        // dir/.           ..png        ..png          ._2.png
+        // dir/.name       .name.png    .name.png      .name_2.png
+        // dir/.name.      .name..png   .name..png     .name._2.png
+        // dir/.name.png   .name.png    .name.png      .name_2.png
+        // dir/.png        .png         .png           _2.png
+        // dir/.jpg        .jpg         .jpg           _2.jpg
+
+        // new versions use std::filesystem (Unix style):
+        // dir/            FAIL         _0.png         _1.png
+        // dir/name        name.png     name_0.png     name_1.png
+        // dir/name.       name..png    name._0.png    name._1.png
+        // dir/name.png    name.png     name_0.png     name_1.png
+        // dir/.           ..png        ._0.ong        ._1.png
+        // dir/.name       .name.png    .name_0.png    .name_1.png
+        // dir/.name.      .name..png   .name._0.png   .name._1.png
+        // dir/.name.png   .name.png    .name_0.png    .name_1.png
+        // dir/.png        .png.png     .png_0.png     .png_1.png
+        // dir/.jpg        .jpg.png     .jpg_0.png     .jpg_1.png
+
+        // using Unix style
+        File file = new File(pathname);
+        final String filename = pathname.endsWith(File.separator) ? "" : file.getName();
+        int dot = filename.lastIndexOf(".");
+        if (dot == 0) dot = -1;  // hidden file
+        String name = dot >= 0 ? filename.substring(0, dot) : filename;
+        String ext = dot >= 0 ? filename.substring(dot) : "";
+        boolean ei = true;
+        for (String e : extList) {
+            if (ext.equals(e)) {
+                ei = false;
+                break;
+            }
+        }
+        if (ei) {
+            name += ext;
+            ext = ".png";
+        }
+        try {
+            File parent = pathname.endsWith(File.separator) ? file : Objects.requireNonNull(file.getParentFile());
+            if (batchsize > 1) {
+                // returns 1st name...extension match, e,g, outputX_0.png
+                // (file names like outputX_%03d are not yet supported)
+                name += "_";
+                int minLen = name.length() + ext.length() + 1;  // name_N.ext
+                for (File f : Objects.requireNonNull(parent.listFiles())) {
+                    String n = f.getName();
+                    if (n.length() >= minLen && n.endsWith(ext) && n.startsWith(name)) {
+                        file = f.getAbsoluteFile();
+                        break;
+                    }
+                }
+            } else {  // batchsize = 1
+                file = new File(parent + File.separator + name + ext);
+            }
+            if (!file.exists()) {
+                file = new File(pathname);  // a fallback for Windows-styled "/.jpg" name, used in older sd.cpp
+            }
+        } catch (Exception ignored) {
+            Toast.makeText(ctx, "Error reading folder", Toast.LENGTH_SHORT).show();
+        }
+        //Toast.makeText(ctx, file.getName(), Toast.LENGTH_SHORT).show();
+        return file;
     }
 
     public void subFinished(int exitcode, final String msg) {
         runOnUiThread(() -> {
-            // When subFinished() is called from sdIOThread constructor,
-            // sd_thread field should still be null.
-            // Creating a local copy to avoid race condition
-            final sdIOThread thread = sd_thread;
-            File file = (thread == null) ? null : new File(thread.outputImagePath);
-            if (exitcode == 0 && file != null && file.exists()) {
-                imageOutputView.setVisibility(View.VISIBLE);
+            final sdIOThread thread = sd_thread;  // creating a local copy to avoid race condition
+            if(thread != null) {  // when subFinished() is called from sdIOThread constructor, sd_thread field should still be null
                 if (vm.getPrefBoolean(SDViewModel.prefsKeyLog, true)) {
                     StringBuilder sb = new StringBuilder();
                     for (String line : thread.outputArrayList)
@@ -718,15 +779,23 @@ public class SDActivity extends AppCompatActivity {
                         Toast.makeText(myActivity, "Error writing logfile", Toast.LENGTH_SHORT).show();
                     }
                 }
-                Toast.makeText(myActivity, msg, Toast.LENGTH_LONG).show();  // success, display time
-                displayResultImageFile(file);
-            } else {
-                // image doesn't exist or non-zero exit code
-                String errMsg = !msg.isEmpty() ? msg  // error or interrupt
-                        : (exitcode == 0) ? "Result image not found"  // condition with image was checked earlier
-                        : "SD process failed with code: " + exitcode;
-                Toast.makeText(myActivity, errMsg, Toast.LENGTH_SHORT).show();
+                if (exitcode == 0) {
+                    if (displayResultImageFile(thread.outputImagePath, thread.batchsize)) {
+                        imageOutputView.setVisibility(View.VISIBLE);
+                        Toast.makeText(myActivity, msg, Toast.LENGTH_LONG).show();  // success, display time
             }
+                    return;
+                }
+            }
+            // exitcode, image
+            // <0,       ?     msg = cancelled / exception
+            // >0        ?     exit code
+            // 0,        +     msg = time (handled above)
+            // 0,        -     no valid image (handled in displayResultImageFile)
+            String errMsg = (exitcode < 0) ? msg  // error or interrupt
+                    : (exitcode == 132 /* 128+SIGILL*/) ? "SD process failed with SIGILL exception: a different CPU is needed"
+                    : "SD process failed with code: " + exitcode;
+            Toast.makeText(myActivity, errMsg, Toast.LENGTH_LONG).show();
         });
     }
 
@@ -942,7 +1011,7 @@ public class SDActivity extends AppCompatActivity {
 
     @NonNull
     private List<String> listExternalFiles(String storagePath) {
-        taesdModel = taesdXLModel = helperPath = "";
+        vm.cachedModelList.taesdModel = vm.cachedModelList.taesdXLModel = vm.cachedModelList.helperPath = "";
         List<String> fileList = new ArrayList<>();
         File storageRoot = new File(storagePath);
         if (storageRoot.exists() && storageRoot.canRead()) {
@@ -965,12 +1034,12 @@ public class SDActivity extends AppCompatActivity {
                                 fileName.endsWith(".pth") ||
                                 fileName.endsWith(".safetensors")) {
                             if (fileName.contains("taesdxl")) {
-                                taesdXLModel = file.getAbsolutePath();
+                                vm.cachedModelList.taesdXLModel = file.getAbsolutePath();
                             } else {
                                 if (fileName.contains("taesd")) {
-                                    taesdModel = file.getAbsolutePath();
+                                    vm.cachedModelList.taesdModel = file.getAbsolutePath();
                                 } else if (fileName.contains("lora")) {
-                                    helperPath = file.getParent();      // for LoRA and taesd etc
+                                    vm.cachedModelList.helperPath = file.getParent();      // for LoRA and taesd etc
                                 } else {
                                     if (file.length() > (500 * 1024 * 1024)) {
                                         fileList.add(file.getAbsolutePath().substring(sdWorkPath.length() + 1));
@@ -1015,6 +1084,43 @@ public class SDActivity extends AppCompatActivity {
             runOnUiThread(() -> Toast.makeText(myActivity, info + "\n" + process, Toast.LENGTH_SHORT).show());
     }
 
+
+    // pairs id-key, should correspond SDViewModel.prefsKey*
+    final private static Map<Integer, String> prefsMap = new HashMap<>();
+
+    static {
+        // edittexts
+        prefsMap.put(R.id.stringprompt, SDViewModel.prefsKeyPrompt);
+        prefsMap.put(R.id.stringnegprompt, SDViewModel.prefsKeyNegPrompt);
+        prefsMap.put(R.id.stringopt, SDViewModel.prefsKeyOptions);
+        prefsMap.put(R.id.stringt5xxl, SDViewModel.prefsKeyT5xxl);
+        prefsMap.put(R.id.stringllm, SDViewModel.prefsKeyLlm);
+        prefsMap.put(R.id.stringclip_l, SDViewModel.prefsKeyClip_l);
+        prefsMap.put(R.id.stringvae, SDViewModel.prefsKeyVae);
+        prefsMap.put(R.id.stringsteps, SDViewModel.prefsKeySteps);
+        prefsMap.put(R.id.stringseed, SDViewModel.prefsKeySeed);
+        prefsMap.put(R.id.stringwidth, SDViewModel.prefsKeyWidth);
+        prefsMap.put(R.id.stringheight, SDViewModel.prefsKeyHeight);
+        prefsMap.put(R.id.stringcfgscale, SDViewModel.prefsKeyCfgScale);
+
+        // checkboxes
+        prefsMap.put(R.id.usegpu, SDViewModel.prefsKeyGpu);
+        prefsMap.put(R.id.embeddchecker, SDViewModel.prefsKeyEmbed);
+        prefsMap.put(R.id.taesdchecker, SDViewModel.prefsKeyTaesd);
+        prefsMap.put(R.id.taesdXLchecker, SDViewModel.prefsKeyTaesdXL);
+        prefsMap.put(R.id.writecmdchecker, SDViewModel.prefsKeyCmd);
+        prefsMap.put(R.id.writelogchecker, SDViewModel.prefsKeyLog);
+        prefsMap.put(R.id.vaetiling, SDViewModel.prefsKeyVaeTiling);
+        prefsMap.put(R.id.convdirect, SDViewModel.prefsKeyConvDirect);
+
+        // spinners
+        prefsMap.put(R.id.model_spinner, SDViewModel.prefsKeyModel);
+        prefsMap.put(R.id.sampler_spinner, SDViewModel.prefsKeySampler);
+        prefsMap.put(R.id.scheduler_spinner, SDViewModel.prefsKeyScheduler);
+        prefsMap.put(R.id.ext_spinner, SDViewModel.prefsKeyExt);
+        prefsMap.put(R.id.quant_spinner, SDViewModel.prefsKeyQuant);
+    }
+
     TextWatcher createTextWatcher() {
         return new TextWatcher() {
             @Override
@@ -1041,7 +1147,7 @@ public class SDActivity extends AppCompatActivity {
         @Override
         public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
             if (parent.getId() == R.id.model_spinner) {
-                String model = (spinSel[SPINSEL_MODEL] = fileList.get(position))
+                String model = (spinSel[SPINSEL_MODEL] = vm.cachedModelList.fileList.get(position))
                         .toUpperCase();
                 // here follow some lazy checks for easy defaults - just for the moment
                 boolean isSDXS = model.contains("SDXS");
@@ -1060,7 +1166,7 @@ public class SDActivity extends AppCompatActivity {
                         || model.contains("XL")
                         || model.contains("SSD")
                         || model.contains("VEGA")) {
-                    if (!taesdXLModel.isEmpty()) {
+                    if (!vm.cachedModelList.taesdXLModel.isEmpty()) {
                         taesdXLchecker.setChecked(true);
                     }
                 }
@@ -1077,7 +1183,7 @@ public class SDActivity extends AppCompatActivity {
             } else if (parent.getId() == R.id.quant_spinner) {
                 spinSel[SPINSEL_QUANTIZER] = quant_spinner.getSelectedItem().toString();
             }
-            String key = spinnersMap.get(parent.getId());
+            String key = prefsMap.get(parent.getId());
             if (key != null) {
                 vm.setPrefString(key, parent.getSelectedItem().toString());  // spinner item cannot be null when selected
             }
@@ -1088,16 +1194,6 @@ public class SDActivity extends AppCompatActivity {
         }
     };
 
-    final private static Map<Integer, String> spinnersMap = new HashMap<>();
-
-    static {
-        spinnersMap.put(R.id.model_spinner, SDViewModel.prefsKeyModel);
-        spinnersMap.put(R.id.sampler_spinner, SDViewModel.prefsKeySampler);
-        spinnersMap.put(R.id.scheduler_spinner, SDViewModel.prefsKeyScheduler);
-        spinnersMap.put(R.id.ext_spinner, SDViewModel.prefsKeyExt);
-        spinnersMap.put(R.id.quant_spinner, SDViewModel.prefsKeyQuant);
-    }
-
     private static void selectSpinnerString(@NonNull Spinner spinner, @NonNull String val) {
         // selects position 0 when string is absent
         // cast to ArrayAdapter<String> is safe for SpinnerAdapter with strings
@@ -1106,9 +1202,9 @@ public class SDActivity extends AppCompatActivity {
     }
 
     private void setupSpinner(@NonNull Spinner spinner, int spinSelIndex) {
-        String key = spinnersMap.get(spinner.getId());
+        String key = prefsMap.get(spinner.getId());
         if (key == null) {
-            // id-key pair must be defined in spinnersMap
+            // id-key pair must be defined in prefsMap
             Toast.makeText(myActivity, "No key for " + getResources().getResourceEntryName(spinner.getId()), Toast.LENGTH_LONG).show();
             return;
         }
@@ -1125,23 +1221,10 @@ public class SDActivity extends AppCompatActivity {
         spinSel[spinSelIndex] = tn;
     }
 
-    final private static Map<Integer, String> checkboxesMap = new HashMap<>();
-
-    static {
-        checkboxesMap.put(R.id.usegpu, SDViewModel.prefsKeyGpu);
-        checkboxesMap.put(R.id.embeddchecker, SDViewModel.prefsKeyEmbed);
-        checkboxesMap.put(R.id.taesdchecker, SDViewModel.prefsKeyTaesd);
-        checkboxesMap.put(R.id.taesdXLchecker, SDViewModel.prefsKeyTaesdXL);
-        checkboxesMap.put(R.id.writecmdchecker, SDViewModel.prefsKeyCmd);
-        checkboxesMap.put(R.id.writelogchecker, SDViewModel.prefsKeyLog);
-        checkboxesMap.put(R.id.vaetiling, SDViewModel.prefsKeyVaeTiling);
-        checkboxesMap.put(R.id.convdirect, SDViewModel.prefsKeyConvDirect);
-    }
-
     private class DefCheckListener implements CompoundButton.OnCheckedChangeListener {
         @Override
         public void onCheckedChanged(CompoundButton compoundButton, boolean checked) {
-            String key = checkboxesMap.get(compoundButton.getId());
+            String key = prefsMap.get(compoundButton.getId());
             if (key != null)  // known CheckBox
                 vm.setPrefBoolean(key, checked);
         }
@@ -1188,9 +1271,9 @@ public class SDActivity extends AppCompatActivity {
     }
 
     private void setupCheckBox(CheckBox checkBox, boolean initValue, CompoundButton.OnCheckedChangeListener listener) {
-        String key = checkboxesMap.get(checkBox.getId());
+        String key = prefsMap.get(checkBox.getId());
         if (key == null) {
-            // id-key pair must be defined in checkboxesMap
+            // id-key pair must be defined in prefsMap
             Toast.makeText(myActivity, "No key for " + getResources().getResourceEntryName(checkBox.getId()), Toast.LENGTH_LONG).show();
             return;
         }
@@ -1204,23 +1287,6 @@ public class SDActivity extends AppCompatActivity {
         checkBox.post(() -> Choreographer.getInstance().postFrameCallback(frameTimeNanos -> checkBox.post(() -> checkBox.setOnCheckedChangeListener(listener))));
     }
 
-    final private static Map<Integer, String> editsMap = new HashMap<>();
-
-    static {
-        editsMap.put(R.id.stringprompt, SDViewModel.prefsKeyPrompt);
-        editsMap.put(R.id.stringnegprompt, SDViewModel.prefsKeyNegPrompt);
-        editsMap.put(R.id.stringopt, SDViewModel.prefsKeyOptions);
-        editsMap.put(R.id.stringt5xxl, SDViewModel.prefsKeyT5xxl);
-        editsMap.put(R.id.stringllm, SDViewModel.prefsKeyLlm);
-        editsMap.put(R.id.stringclip_l, SDViewModel.prefsKeyClip_l);
-        editsMap.put(R.id.stringvae, SDViewModel.prefsKeyVae);
-        editsMap.put(R.id.stringsteps, SDViewModel.prefsKeySteps);
-        editsMap.put(R.id.stringseed, SDViewModel.prefsKeySeed);
-        editsMap.put(R.id.stringwidth, SDViewModel.prefsKeyWidth);
-        editsMap.put(R.id.stringheight, SDViewModel.prefsKeyHeight);
-        editsMap.put(R.id.stringcfgscale, SDViewModel.prefsKeyCfgScale);
-    }
-
     @Override
     protected void onPause() {
         super.onPause();
@@ -1228,16 +1294,16 @@ public class SDActivity extends AppCompatActivity {
 
         // saving content with editFocusListener
         View v = getCurrentFocus();
-        if (v != null && editsMap.get(v.getId()) != null)  // known EditText
+        if (v != null && prefsMap.get(v.getId()) != null)  // known EditText
             v.clearFocus();
         vm.savePreferences();
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private void setupEditText(EditText editText, @Nullable Class<? extends EditRunnable> editRunnable) {
-        String key = editsMap.get(editText.getId());
+        String key = prefsMap.get(editText.getId());
         if (key == null) {
-            // id-key pair must be defined in editsMap
+            // id-key pair must be defined in prefsMap
             Toast.makeText(myActivity, "No key for " + getResources().getResourceEntryName(editText.getId()), Toast.LENGTH_LONG).show();
             return;
         }
@@ -1262,18 +1328,34 @@ public class SDActivity extends AppCompatActivity {
 
     final private View.OnFocusChangeListener editFocusListener = (v, hasFocus) -> {
         if (!hasFocus) {
-            String key = editsMap.get(v.getId());
+            String key = prefsMap.get(v.getId());
             if (key != null)  // known EditText
                 vm.setPrefString(key, ((EditText) v).getText().toString());
         }
     };
 
-    private void updEditAndPref(@NonNull EditText edit, @NonNull String text) {
+    protected void updEditAndPref(@NonNull EditText edit, @NonNull String text) {
         // setting EditText and saving to preferences
         edit.setText(text);
-        String key = editsMap.get(edit.getId());
+        String key = prefsMap.get(edit.getId());
         if (key != null) {
             vm.setPrefString(key, text);
+        }
+    }
+
+    protected void updCheckBoxAndPref(@NonNull CheckBox checkBox, boolean checked) {
+        checkBox.setChecked(checked);
+        String key = prefsMap.get(checkBox.getId());
+        if (key != null) {
+            vm.setPrefBoolean(key, checked);
+        }
+    }
+
+    protected void updSpinnerCheckBoxAndPref(@NonNull Spinner spinner, @NonNull String selected) {
+        selectSpinnerString(spinner, selected);
+        String key = prefsMap.get(spinner.getId());
+        if (key != null) {
+            vm.setPrefString(key, selected);
         }
     }
 
@@ -1359,6 +1441,61 @@ public class SDActivity extends AppCompatActivity {
             this.editText = editText;
             this.substr_begin = substr_begin;
         }
+    }
+
+    private static String fixManualOptions(final String[] o, final String wp, final String[] spinSel, final String loip_init) {
+        // optionally fixes errors in manual arguments
+        // returns corrected "--output" option if present
+        // if 1st argument is "---", skips filering, but still detects "--output" option
+        String out = loip_init;
+        boolean parse = true;
+        if ("---".equals(o[0])) {  // disable parsing
+            o[0] = "-v";
+            parse = false;
+        }
+        if (parse) {
+            // handling single arguments
+            for (int i = 0; i < o.length; i++) {
+                String ca = o[i];
+                if (ca.startsWith("\"") && ca.endsWith("\"")) {
+                    o[i] = ca.substring(1, ca.length() - 1);  // all arguments must be passed unquoted
+                }
+            }
+        }
+        // handling pairs of arguments
+        for (int i = 0; i < o.length - 1; i++) {
+            String ca = o[i];
+            // always parsing --output for command script and log
+            if ("-o".equals(ca) || "--output".equals(ca)) {
+                ca = o[++i];  // i == next
+                if (ca.startsWith("/")) {  // user is using a full pathname, he knows what he is doing
+                    out = ca;
+                } else {  // optionally shielding a filename
+                    if (parse) {
+                        o[i] = ca = ca.replaceAll("[^a-zA-Z0-9._-]", "_") + spinSel[SPINSEL_EXTENSION];
+                    }
+                    out = wp + "/" + ca;
+                }
+/*
+            } else if (parse) {  // everything else is optionally passed as is
+                switch (ca) {
+                    case "-b":  // example fix
+                    case "--batch-count": {
+                        ca = o[++i];  // i == next
+                        int batchsize;
+                        try {
+                            batchsize = max(Integer.parseInt(ca), 1);  // i == next
+                        } catch (NumberFormatException ex) {
+                            batchsize = 1;
+                        }
+                        o[i] = Integer.toString(batchsize);
+                        break;
+                    }
+                }
+//*/
+            }
+        }
+        return out;
     }
 
 }
