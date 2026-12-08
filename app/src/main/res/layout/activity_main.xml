@@ -4,13 +4,8 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="fill_parent"
     android:layout_height="fill_parent"
-    android:orientation="horizontal">
-<!--
-    ^^^
-https://github.com/akleine/sdcpp-on-android/commit/913f72e0ed0ae74aefd9b05d2d07b8db98dd40e5
-https://stackoverflow.com/questions/24262414/android-keyboard-hides-edittext
     android:fitsSystemWindows="true"
--->
+    android:orientation="horizontal">
 <!-- for RTL test set android:supportsRtl="true" in AndroidManifest.xml
     android:layoutDirection="rtl"
     android:layout_marginHorizontal="50dp"
