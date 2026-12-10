@@ -294,6 +294,7 @@ public class SDActivity extends AppCompatActivity {
         setupLogWindow();
         if (sd_thread != null) {
             // SD.cpp is launched or was finished, displaying the log
+            getWindow().setStatusBarColor(Color.BLACK);  // removes statusbar flash
             wrapperView.setVisibility(View.GONE);
             addScreenDimmer();
             if (sd_thread.process != null) {  // still running, prevent sleeping
@@ -442,6 +443,7 @@ public class SDActivity extends AppCompatActivity {
         fileSelectButton.setOnClickListener(new SDUIoptionsLoader());
         Button submitButton = findViewById(R.id.submitButton);
         submitButton.setOnClickListener(v -> {
+            getWindow().setStatusBarColor(Color.BLACK);  // removes statusbar flash
             wrapperView.setVisibility(View.GONE);
             vm.savePreferences();
             String prompt = promptEditor.getText().toString();
@@ -877,8 +879,26 @@ public class SDActivity extends AppCompatActivity {
     public void addScreenDimmer() {
         runOnUiThread(() -> {
             Window viewWindow = getWindow();
+            // dimming windows (statusbar is blackened before settings removal)
             viewWindow.setNavigationBarColor(Color.BLACK);
             viewWindow.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+            // adjusting statusbar text color
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                WindowInsetsController c = viewWindow.getInsetsController();
+                if (c != null) {
+                    c.setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+                }
+            } else {
+                View dv = viewWindow.getDecorView();
+                dv.setSystemUiVisibility(dv.getSystemUiVisibility() & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+            }
+            // enabling edge-to-edge size of sd_view
+            LinearLayout sv = findViewById(R.id.sd_view);
+            sv.setFitsSystemWindows(false);
+            sv.requestApplyInsets();
+            // disabljng soft keyboard
+            viewWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            // buttons setup
             coverView.setAlpha(0.0f);
             closeButton.setVisibility(View.VISIBLE);
             GestureDetector gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
