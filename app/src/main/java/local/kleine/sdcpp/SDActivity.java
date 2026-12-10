@@ -807,6 +807,9 @@ public class SDActivity extends AppCompatActivity {
     }
 
     private void hideDecor(Window w, boolean h) {
+        if (isFinishing() || isDestroyed()) {
+            return;  // calling a detached Window will crash
+        }
         if (h) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {  // Android 9+ supports cutouts
                 WindowManager.LayoutParams lp = w.getAttributes();
@@ -867,6 +870,9 @@ public class SDActivity extends AppCompatActivity {
 
     public void lockScreenOn() {
         runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;  // calling a detached Window will crash
+            }
             Window viewWindow = getWindow();
             viewWindow.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             WindowManager.LayoutParams lp = viewWindow.getAttributes();
@@ -878,6 +884,9 @@ public class SDActivity extends AppCompatActivity {
     @SuppressLint("ClickableViewAccessibility")
     public void addScreenDimmer() {
         runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;  // calling a detached Window will crash
+            }
             Window viewWindow = getWindow();
             // dimming windows (statusbar is blackened before settings removal)
             viewWindow.setNavigationBarColor(Color.BLACK);
@@ -943,6 +952,9 @@ public class SDActivity extends AppCompatActivity {
 
     public void restoreScreenBrightness() {
         runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;  // calling a detached Window will crash
+            }
             Window viewWindow = getWindow();
             viewWindow.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             WindowManager.LayoutParams lp = viewWindow.getAttributes();
