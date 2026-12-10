@@ -1368,6 +1368,8 @@ public class SDActivity extends AppCompatActivity {
         }
     };
 
+    // saving to preferences is triggered by focus change,
+    // therefore setText() needs manual update of preferences
     protected void updEditAndPref(@NonNull EditText edit, @NonNull String text) {
         // setting EditText and saving to preferences
         edit.setText(text);
@@ -1377,20 +1379,28 @@ public class SDActivity extends AppCompatActivity {
         }
     }
 
+    // left for conformance with updEditAndPref()
+    // needless, DefCheckListener saves value in preferences
     protected void updCheckBoxAndPref(@NonNull CheckBox checkBox, boolean checked) {
         checkBox.setChecked(checked);
+/*
         String key = prefsMap.get(checkBox.getId());
         if (key != null) {
             vm.setPrefBoolean(key, checked);
         }
+//*/
     }
 
+    // left for conformance with updEditAndPref()
+    // needless, OnItemSelectedListener saves value in preferences
     protected void updSpinnerCheckBoxAndPref(@NonNull Spinner spinner, @NonNull String selected) {
         selectSpinnerString(spinner, selected);
+/*
         String key = prefsMap.get(spinner.getId());
         if (key != null) {
             vm.setPrefString(key, selected);
         }
+//*/
     }
 
     private final static class EditTouchListener implements View.OnTouchListener {
