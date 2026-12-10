@@ -4,6 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="fill_parent"
     android:layout_height="fill_parent"
+    android:id="@+id/sd_view"
     android:fitsSystemWindows="true"
     android:orientation="horizontal">
 <!-- for RTL test set android:supportsRtl="true" in AndroidManifest.xml
@@ -176,7 +177,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:paddingBottom="6dp"
-                    android:paddingEnd="6dp"
+                    android:paddingStart="6dp"
                     android:textAppearance="?android:attr/textAppearanceSmall" />
             </LinearLayout>
 
